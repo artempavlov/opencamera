@@ -269,6 +269,8 @@ public class CameraController2 extends CameraController {
     private ErrorCallback take_picture_error_cb;
     private boolean want_video_high_speed;
     private boolean is_video_high_speed; // whether we're actually recording in high speed
+    private static final Range<Integer> PJD_HFR_PREVIEW_FPS = new Range<>(10, 30);
+    private Range<Integer> pjdHighSpeedRecordingFps;
     private List<int[]> ae_fps_ranges;
     private List<int[]> hs_fps_ranges;
     private final java.util.Set<android.util.Size> oplus60Sizes = new java.util.HashSet<>();
@@ -3901,6 +3903,7 @@ public class CameraController2 extends CameraController {
             throw new RuntimeException(); // throw as RuntimeException, as this is a programming error
         }
         this.want_video_high_speed = want_video_high_speed;
+        this.pjdHighSpeedRecordingFps = null;
         this.is_video_high_speed = false; // reset just to be safe
     }
 
@@ -4503,10 +4506,17 @@ public class CameraController2 extends CameraController {
     public void setPreviewFpsRange(int min, int max) {
         if( MyDebug.LOG )
             Log.d(TAG, "setPreviewFpsRange: " + min +"-" + max);
-        camera_settings.ae_target_fps_range = new Range<>(min / 1000, max / 1000);
-//      Frame duration is in nanoseconds.  Using min to be safe.
-        camera_settings.sensor_frame_duration =
-                (long)(1.0 / (min / 1000.0) * 1000000000L);
+        Range<Integer> fps = new Range<>(min / 1000, max / 1000);
+        if( want_video_high_speed && !is_video_high_speed && "PJD110".equals(Build.MODEL)
+                && "2".equals(cameraIdS) && cameraIdSPhysical == null
+                && ae_fps_ranges.stream().anyMatch(r -> r[0] == PJD_HFR_PREVIEW_FPS.getLower()
+                        && r[1] == PJD_HFR_PREVIEW_FPS.getUpper()) ) {
+            // The idle session is regular, not constrained high speed. Giving it the HFR
+            // exposure budget starves AF in low light even before recording starts.
+            pjdHighSpeedRecordingFps = fps;
+            fps = PJD_HFR_PREVIEW_FPS;
+        }
+        setRequestFpsRange(fps);
 
         try {
             if( camera_settings.setAEMode(previewBuilder, false) ) {
@@ -4518,12 +4528,18 @@ public class CameraController2 extends CameraController {
         }
     }
 
+    private void setRequestFpsRange(Range<Integer> fps) {
+        camera_settings.ae_target_fps_range = fps;
+        camera_settings.sensor_frame_duration = 1_000_000_000L / fps.getLower();
+    }
+
     @Override
     public void clearPreviewFpsRange() {
         if( MyDebug.LOG )
             Log.d(TAG, "clearPreviewFpsRange");
         // needed e.g. on Nokia 8 when switching back from slow motion to regular speed, in order to reset to the regular
         // frame rate
+        pjdHighSpeedRecordingFps = null;
         if( camera_settings.ae_target_fps_range != null || camera_settings.sensor_frame_duration != 0 ) {
             // set back to default
             camera_settings.ae_target_fps_range = null;
@@ -5249,6 +5265,9 @@ public class CameraController2 extends CameraController {
             previewBuilder = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             previewBuilder.set(CaptureRequest.CONTROL_CAPTURE_INTENT, CaptureRequest.CONTROL_CAPTURE_INTENT_PREVIEW);
             previewIsVideoMode = false;
+            if( pjdHighSpeedRecordingFps != null ) {
+                setRequestFpsRange(PJD_HFR_PREVIEW_FPS);
+            }
             camera_settings.setupBuilder(previewBuilder, false);
             if( MyDebug.LOG )
                 Log.d(TAG, "successfully created preview request");
@@ -7686,6 +7705,9 @@ public class CameraController2 extends CameraController {
                 Log.d(TAG, "done");
             previewIsVideoMode = true;
             previewBuilder.set(CaptureRequest.CONTROL_CAPTURE_INTENT, CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD);
+            if( pjdHighSpeedRecordingFps != null ) {
+                setRequestFpsRange(pjdHighSpeedRecordingFps);
+            }
             camera_settings.setupBuilder(previewBuilder, false);
             /*if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ) {
                 previewBuilder.set(CaptureRequest.CONTROL_AUTOFRAMING, CaptureRequest.CONTROL_AUTOFRAMING_ON); // test
