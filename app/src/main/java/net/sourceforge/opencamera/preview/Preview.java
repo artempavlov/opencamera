@@ -3756,7 +3756,16 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
                 video_profile.videoBitRate = (int)(video_profile.videoBitRate * capture_rate_factor + 0.5f);
                 if( MyDebug.LOG )
                     Log.d(TAG, "scaled frame rate to: " + video_profile.videoFrameRate);
-                if( Math.abs(capture_rate_factor - 0.5f) < 1.0e-5f ) {
+                if( "PJD110".equals(Build.MODEL) && camera_controller instanceof CameraController2
+                        && camera_controller.getCameraId() == 2 && applicationInterface.getCameraIdSPhysicalPref() == null
+                        && fpsIsHighSpeed(fps_value) ) {
+                    // Round up rather than requesting a recorder rate below the sensor FPS,
+                    // which would cause the recorder to skip frames.
+                    double speed = Double.parseDouble(Float.toString(capture_rate_factor));
+                    video_profile.videoFrameRate = (int)Math.ceil(video_profile.videoCaptureRate * speed);
+                    video_profile.recorderCaptureRate = video_profile.videoFrameRate / speed;
+                }
+                else if( Math.abs(capture_rate_factor - 0.5f) < 1.0e-5f ) {
                     // hack - on Nokia 8 at least, capture_rate_factor of 0.5x still gives a normal speed video, but a
                     // workaround is to increase the capture rate - even increasing by just 1.0e-5 works
                     // unclear if this is needed in general, or is a Nokia specific bug

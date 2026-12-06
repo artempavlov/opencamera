@@ -763,8 +763,10 @@ public class MyApplicationInterface extends BasicApplicationInterface {
             }
         }
 
+        String selectedFps = getSelectedVideoFps();
         float capture_rate_factor = getVideoCaptureRateFactor();
         if( capture_rate_factor < 1.0f-1.0e-5f ) {
+            if( isPjdSelectedHighSpeed(selectedFps) ) return selectedFps;
             if( MyDebug.LOG )
                 Log.d(TAG, "set fps for slow motion, capture rate: " + capture_rate_factor);
             int preferred_fps = (int)(30.0/capture_rate_factor+0.5);
@@ -787,7 +789,7 @@ public class MyApplicationInterface extends BasicApplicationInterface {
             Log.e(TAG, "can't find valid fps for slow motion");
             return "default";
         }
-        return sharedPreferences.getString(PreferenceKeys.getVideoFPSPreferenceKey(cameraId, cameraIdSPhysical), "default");
+        return selectedFps;
     }
 
     @Override
@@ -823,7 +825,11 @@ public class MyApplicationInterface extends BasicApplicationInterface {
      */
     public List<Float> getSupportedVideoCaptureRates() {
         List<Float> rates = new ArrayList<>();
-        if( main_activity.getPreview().supportsVideoHighSpeed() ) {
+        if( usePjdHighSpeedProfile() ) {
+            java.util.Collections.addAll(rates, 0.01f, 0.02f, 0.025f, 0.05f, 0.0625f,
+                    0.1f, 0.125f, 0.2f, 0.25f, 0.33f, 0.5f, 0.75f);
+        }
+        else if( main_activity.getPreview().supportsVideoHighSpeed() ) {
             // We consider a slow motion rate supported if we can get at least 30fps in slow motion.
             // If this code is updated, see if we also need to update how slow motion fps is chosen
             // in getVideoFPSPref().
@@ -1266,10 +1272,17 @@ public class MyApplicationInterface extends BasicApplicationInterface {
     }
 
     private boolean usePjdHighSpeedProfile() {
-        if( !"PJD110".equals(android.os.Build.MODEL) || cameraId != 2 || cameraIdSPhysical != null ) return false;
-        if( sharedPreferences.getFloat(PreferenceKeys.getVideoCaptureRatePreferenceKey(2, null), 1f) != 1f ) return false;
-        String fps = sharedPreferences.getString(PreferenceKeys.getVideoFPSPreferenceKey(2, null), "default");
-        return "120".equals(fps) || "240".equals(fps) || "480".equals(fps);
+        return isPjdSelectedHighSpeed(getSelectedVideoFps());
+    }
+
+    private String getSelectedVideoFps() {
+        return sharedPreferences.getString(PreferenceKeys.getVideoFPSPreferenceKey(cameraId, cameraIdSPhysical), "default");
+    }
+
+    private boolean isPjdSelectedHighSpeed(String fps) {
+        return "PJD110".equals(android.os.Build.MODEL) && cameraId == 2 && cameraIdSPhysical == null
+                && ("120".equals(fps) || "240".equals(fps) || "480".equals(fps))
+                && main_activity.getPreview().fpsIsHighSpeed(fps);
     }
 
     public boolean getFocusPeakingPref() {

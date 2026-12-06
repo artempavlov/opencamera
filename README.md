@@ -4,6 +4,8 @@ An unofficial build of [Open Camera](https://sourceforge.net/p/opencamera/code/)
 
 Select **`2: Back Camera` → Video → ⋮ → Video mode** to choose a frame rate and resolution. The menu supports 720p, 1080p, and 4K at 60 frames per second. When the camera driver exposes the modes, it also offers 8K at 24 frames per second and 2048 × 1152 at 480 frames per second.
 
+After selecting 120, 240, or 480 fps on the main camera, change **Speed** in the same popup to slow playback down to 0.01×. This does not change the capture frame rate or resolution. At 0.01×, one second of action plays for about 100 seconds, without frame interpolation or audio.
+
 The app finishes saving a captured RAW image when you go to the home screen. On the PJD110, standard photo mode can queue up to 30 DNG + JPEG/PNG pairs. The shutter can pause sooner if memory runs low. This is the queue capacity, not a burst rate.
 
 On the PJD110 main rear camera (`2: Back Camera`), open **Settings → Photo settings → RAW resolution** to choose 50 MP (8192 × 6144) or 12.6 MP (4096 × 3072). The setting appears when the driver exposes both RAW sizes. It does not change JPEG or PNG resolution. Enable RAW separately in the same menu.

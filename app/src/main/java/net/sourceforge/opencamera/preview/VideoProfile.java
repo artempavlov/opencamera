@@ -75,9 +75,11 @@ public class VideoProfile {
         );
     }
 
-    /**
-     * Copies the fields of this profile to a MediaRecorder instance.
-     */
+    // A separate recorder clock preserves the selected speed when the nominal output
+    // FPS has to be rounded to an integer. It does not change camera session FPS.
+    double recorderCaptureRate;
+
+    /** Copies the fields of this profile to a MediaRecorder instance. */
     public void copyToMediaRecorder(MediaRecorder media_recorder) {
         if( MyDebug.LOG )
             Log.d(TAG, "copyToMediaRecorder: " + media_recorder);
@@ -94,10 +96,11 @@ public class VideoProfile {
             Log.d(TAG, "set frame rate: " + this.videoFrameRate);
         media_recorder.setVideoFrameRate(this.videoFrameRate);
         // it's probably safe to always call setCaptureRate, but to be safe (and keep compatibility with old Open Camera versions), we only do so when needed
-        if( this.videoCaptureRate != (double)this.videoFrameRate ) {
+        double captureRate = recorderCaptureRate > 0 ? recorderCaptureRate : videoCaptureRate;
+        if( captureRate != (double)this.videoFrameRate ) {
             if( MyDebug.LOG )
-                Log.d(TAG, "set capture rate: " + this.videoCaptureRate);
-            media_recorder.setCaptureRate(this.videoCaptureRate);
+                Log.d(TAG, "set capture rate: " + captureRate);
+            media_recorder.setCaptureRate(captureRate);
         }
         media_recorder.setVideoSize(this.videoFrameWidth, this.videoFrameHeight);
         media_recorder.setVideoEncodingBitRate(this.videoBitRate);
