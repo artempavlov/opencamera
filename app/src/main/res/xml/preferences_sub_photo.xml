@@ -340,4 +340,10 @@
 
     </PreferenceCategory>
 
+    <Preference
+        android:key="preference_image_saving_notifications"
+        android:title="@string/image_saving_channel"
+        android:summary="@string/image_saving_notifications_summary"
+        />
+
 </PreferenceScreen>

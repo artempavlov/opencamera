@@ -975,25 +975,24 @@ public class ImageSaver extends Thread {
         }
         // this should not be synchronized on "this": BlockingQueue is thread safe, and if it's blocking in queue.put(), we'll hang because
         // the saver queue will need to synchronize on "this" in order to notifyAll() the main thread
+        synchronized( this ) {
+            // Register the request before queue.put() so the worker cannot finish it before it is counted.
+            // Register it only once, even if queue.put() is interrupted and retried.
+            n_images_to_save++;
+            if( request.type != Request.Type.DUMMY && request.type != Request.Type.ON_DESTROY )
+                n_real_images_to_save++;
+
+            main_activity.runOnUiThread(new Runnable() {
+                public void run() {
+                    main_activity.imageQueueChanged();
+                }
+            });
+        }
         boolean done = false;
         while( !done ) {
             try {
                 if( MyDebug.LOG )
                     Log.d(TAG, "ImageSaver thread adding to queue, size: " + queue.size());
-                synchronized( this ) {
-                    // see above for why we don't synchronize the queue.put call
-                    // but we synchronize modification to avoid risk of problems related to compiler optimisation (local caching or reordering)
-                    // also see FindBugs warning due to inconsistent synchronisation
-                    n_images_to_save++; // increment before adding to the queue, just to make sure the main thread doesn't think we're all done
-                    if( request.type != Request.Type.DUMMY && request.type != Request.Type.ON_DESTROY )
-                        n_real_images_to_save++;
-
-                    main_activity.runOnUiThread(new Runnable() {
-                        public void run() {
-                            main_activity.imageQueueChanged();
-                        }
-                    });
-                }
                 if( queue.remainingCapacity() == 0 ) {
                     Log.e(TAG, "ImageSaver thread is going to block, queue already full: " + queue.size());
                     test_queue_blocked = true;

@@ -61,6 +61,8 @@ import android.annotation.SuppressLint;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.app.KeyguardManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -74,6 +76,8 @@ import android.speech.tts.TextToSpeech;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -202,10 +206,10 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
     public static boolean test_force_supports_camera2; // okay to be static, as this is set for an entire test suite
     public volatile String test_save_settings_file;
 
-    // update: notifications now removed due to needing permissions on Android 13+
-    //private boolean has_notification;
-    //private final String CHANNEL_ID = "open_camera_channel";
-    //private final int image_saving_notification_id = 1;
+    private static final String IMAGE_SAVING_CHANNEL_ID = "open_camera_channel";
+    private static final int IMAGE_SAVING_NOTIFICATION_ID = 1;
+    private int notified_save_count;
+    private boolean activity_stopped;
 
     private static final float WATER_DENSITY_FRESHWATER = 1.0f;
     private static final float WATER_DENSITY_SALTWATER = 1.03f;
@@ -650,19 +654,11 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         screenLockOnBackPressedCallback = new ScreenLockOnBackPressedCallback(false);
         this.getOnBackPressedDispatcher().addCallback(this, screenLockOnBackPressedCallback);
 
-        // create notification channel - only needed on Android 8+
-        // update: notifications now removed due to needing permissions on Android 13+
-        /*if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ) {
-            CharSequence name = "Open Camera Image Saving";
-            String description = "Notification channel for processing and saving images in the background";
-            int importance = NotificationManager.IMPORTANCE_LOW;
-            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, name, importance);
-            channel.setDescription(description);
-            // Register the channel with the system; you can't change the importance
-            // or other notification behaviors after this
-            NotificationManager notificationManager = getSystemService(NotificationManager.class);
-            notificationManager.createNotificationChannel(channel);
-        }*/
+        if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ) {
+            NotificationChannel channel = new NotificationChannel(IMAGE_SAVING_CHANNEL_ID,
+                    getString(R.string.image_saving_channel), NotificationManager.IMPORTANCE_LOW);
+            getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        }
 
         // so we get the icons rotation even when rotating for the first time - see onSystemOrientationChanged
         this.hasOldSystemOrientation = true;
@@ -1023,10 +1019,19 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        activity_stopped = false;
+        updateImageSavingNotification(0);
+    }
+
+    @Override
     protected void onStop() {
         if( MyDebug.LOG )
             Log.d(TAG, "onStop");
         super.onStop();
+        activity_stopped = true;
+        updateImageSavingNotification(applicationInterface.getImageSaver().getNRealImagesToSave());
 
         // we stop location listening in onPause, but done here again just to be certain!
         applicationInterface.getLocationSupplier().freeLocationListeners();
@@ -1044,7 +1049,8 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
 
         // should do asap before waiting for images to be saved - as risk the application will be killed whilst waiting for that to happen,
         // and we want to avoid notifications hanging around
-        cancelImageSavingNotification();
+        activity_stopped = false;
+        updateImageSavingNotification(0);
 
         if( want_no_limits && navigation_gap != 0 ) {
             if( MyDebug.LOG )
@@ -1327,8 +1333,6 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
 
         applicationInterface.getDrawPreview().clearDimPreview(); // shouldn't be needed, but just in case the dim preview flag got set somewhere
 
-        cancelImageSavingNotification();
-
         // Set black window background; also needed if we hide the virtual buttons in immersive mode
         // Note that we do it here rather than customising the theme's android:windowBackground, so this doesn't affect other views - in particular, the MyPreferenceFragment settings
         getWindow().getDecorView().getRootView().setBackgroundColor(Color.BLACK);
@@ -1536,10 +1540,6 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         applicationInterface.getDrawPreview().clearGhostImage();
         preview.onPause();
         applicationInterface.getDrawPreview().setCoverPreview(true); // must be after we've closed the preview (otherwise risk that further frames from preview will unset the cover_preview flag in DrawPreview)
-
-        if( applicationInterface.getImageSaver().getNImagesToSave() > 0) {
-            createImageSavingNotification();
-        }
 
         if( update_gallery_future != null ) {
             update_gallery_future.cancel(true);
@@ -2987,7 +2987,6 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         // no need to call save_location_history[_saf].updateFolderHistory(), as this is done directly when changing the save folder location,
         // via updateSaveFolder() for non-SAF, or updateFolderHistorySAF() for SAF
 
-        imageQueueChanged(); // needed at least for changing photo mode, but might as well call it always
 
         if( !keep_popup ) {
             mainUI.destroyPopup(); // important as we don't want to use a cached popup
@@ -4340,15 +4339,18 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         });
     }
 
-    /** Called when the number of images being saved in ImageSaver changes (or otherwise something
-     *  that changes our calculation of whether we can take a new photo, e.g., changing photo mode).
+    /** Called on the UI thread when the image save queue changes.
      */
     void imageQueueChanged() {
         if( MyDebug.LOG )
             Log.d(TAG, "imageQueueChanged");
-        applicationInterface.getDrawPreview().setImageQueueFull( !applicationInterface.canTakeNewPhoto() );
+        int remaining = applicationInterface.getImageSaver().getNRealImagesToSave();
+        applicationInterface.getDrawPreview().setImageSavingCount(remaining);
+        if( activity_stopped ) {
+            updateImageSavingNotification(remaining);
+        }
 
-        if( preview.isPreviewPaused() && applicationInterface.getImageSaver().getNRealImagesToSave() == 0 ) {
+        if( preview.isPreviewPaused() && remaining == 0 ) {
             // if the preview is paused, then once images are saved we can show the share/trash buttons
             if( MyDebug.LOG )
                 Log.d(TAG, "show share/trash buttons");
@@ -4357,49 +4359,36 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
             shareButton.setVisibility(View.VISIBLE);
             trashButton.setVisibility(View.VISIBLE);
         }
+    }
 
-        /*if( applicationInterface.getImageSaver().getNImagesToSave() == 0) {
-            cancelImageSavingNotification();
+    private void updateImageSavingNotification(int remaining) {
+        if( remaining == notified_save_count ) {
+            return;
         }
-        else if( has_notification ) {
-            // call again to update the text of remaining images
-            createImageSavingNotification();
-        }*/
-    }
 
-    /** Creates a notification to indicate still saving images (or updates an existing one).
-      * Update: notifications now removed due to needing permissions on Android 13+.
-     */
-    private void createImageSavingNotification() {
-        if( MyDebug.LOG )
-            Log.d(TAG, "createImageSavingNotification");
-        /*if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ) {
-            int n_images_to_save = applicationInterface.getImageSaver().getNRealImagesToSave();
-            Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_stat_notify_take_photo)
-                    .setContentTitle(getString(R.string.app_name))
-                    .setContentText(getString(R.string.image_saving_notification) + " " + n_images_to_save + " " + getString(R.string.remaining))
-                    //.setStyle(new Notification.BigTextStyle()
-                    //        .bigText("Much longer text that cannot fit one line..."))
-                    //.setPriority(Notification.PRIORITY_DEFAULT)
-                    ;
-            NotificationManager notificationManager = getSystemService(NotificationManager.class);
-            notificationManager.notify(image_saving_notification_id, builder.build());
-            has_notification = true;
-        }*/
-    }
-
-    /** Cancels the notification for saving images.
-     *  Update: notifications now removed due to needing permissions on Android 13+.
-     */
-    private void cancelImageSavingNotification() {
-        if( MyDebug.LOG )
-            Log.d(TAG, "cancelImageSavingNotification");
-        /*if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ) {
-            NotificationManager notificationManager = getSystemService(NotificationManager.class);
-            notificationManager.cancel(image_saving_notification_id);
-            has_notification = false;
-        }*/
+        NotificationManagerCompat manager = NotificationManagerCompat.from(this);
+        if( remaining == 0 ) {
+            manager.cancel(IMAGE_SAVING_NOTIFICATION_ID);
+            notified_save_count = 0;
+            return;
+        }
+        if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ) {
+            return;
+        }
+        if( !manager.areNotificationsEnabled() ) {
+            return;
+        }
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, IMAGE_SAVING_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_notify_take_photo)
+                .setContentTitle(getString(R.string.pjd_app_name))
+                .setContentText(getString(R.string.image_saving_remaining, remaining))
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setOnlyAlertOnce(true)
+                .setOngoing(true)
+                .setShowWhen(false);
+        manager.notify(IMAGE_SAVING_NOTIFICATION_ID, builder.build());
+        notified_save_count = remaining;
     }
 
     public void clickedGallery(View view) {
@@ -6202,8 +6191,4 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
     public boolean hasThumbnailAnimation() {
         return this.applicationInterface.hasThumbnailAnimation();
     }
-
-    /*public boolean testHasNotification() {
-        return has_notification;
-    }*/
 }

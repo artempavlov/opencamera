@@ -292,7 +292,7 @@ public class DrawPreview {
     private boolean taking_picture; // true iff camera is in process of capturing a picture (including any necessary prior steps such as autofocus, flash/precapture)
     private boolean capture_started; // true iff the camera is capturing
     private boolean front_screen_flash; // true iff the front screen display should maximise to simulate flash
-    private boolean image_queue_full; // whether we can no longer take new photos due to image queue being full (or rather, would become full if a new photo taken)
+    private String image_saving_status;
 
     private boolean continuous_focus_moving;
     private long continuous_focus_moving_ms;
@@ -595,8 +595,8 @@ public class DrawPreview {
         }
     }
 
-    public void setImageQueueFull(boolean image_queue_full) {
-        this.image_queue_full = image_queue_full;
+    public void setImageSavingCount(int remaining) {
+        image_saving_status = remaining > 0 ? getContext().getString(R.string.image_saving_remaining, remaining) : null;
     }
 
     public void turnFrontScreenFlashOn() {
@@ -2160,17 +2160,11 @@ public class DrawPreview {
                     }
                 }
             }
-            else if( image_queue_full ) {
-                // still display this message even when preview is paused, to make it clear why user can't take more photos
-                // yet
-                if( ((int)(time_ms / 500)) % 2 == 0 ) {
-                    p.setTextSize(14 * scale_font + 0.5f); // convert dps to pixels
-                    p.setTextAlign(Paint.Align.CENTER);
-                    int pixels_offset_y = 2 * text_y; // avoid overwriting the zoom
-                    int n_images_to_save = applicationInterface.getImageSaver().getNRealImagesToSave();
-                    String string = getContext().getResources().getString(R.string.processing) + " (" + n_images_to_save + " " + getContext().getResources().getString(R.string.remaining) + ")";
-                    applicationInterface.drawTextWithBackground(canvas, p, string, Color.LTGRAY, Color.BLACK, canvas.getWidth() / 2, text_base_y - pixels_offset_y);
-                }
+            else if( image_saving_status != null ) {
+                p.setTextSize(14 * scale_font + 0.5f);
+                p.setTextAlign(Paint.Align.CENTER);
+                int pixels_offset_y = 2 * text_y; // avoid overwriting the zoom
+                applicationInterface.drawTextWithBackground(canvas, p, image_saving_status, Color.LTGRAY, Color.BLACK, canvas.getWidth() / 2, text_base_y - pixels_offset_y);
             }
 
             if( preview.supportsZoom() && show_zoom_pref && preview.isPreviewStarted() && !is_preview_paused ) {

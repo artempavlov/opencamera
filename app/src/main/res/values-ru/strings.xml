@@ -859,6 +859,9 @@
     <string name="preference_stamp_style_background">Текст с тенью фона</string>
 
     <string name="image_saving_notification">Сохранение изображений…</string>
+    <string name="image_saving_channel">Уведомления о сохранении фото</string>
+    <string name="image_saving_notifications_summary">В настройках Android можно включить или отключить уведомления о ходе сохранения после сворачивания камеры.</string>
+    <string name="image_saving_remaining">Сохранение фото… Осталось: %1$d</string>
 
     <string name="finish_panorama">Закончить панораму</string>
     <string name="cancel_panorama">Отменить панораму</string>

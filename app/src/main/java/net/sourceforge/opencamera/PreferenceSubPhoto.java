@@ -2,13 +2,16 @@ package net.sourceforge.opencamera;
 
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.preference.ListPreference;
 import android.preference.Preference;
 import android.preference.PreferenceGroup;
 import android.preference.PreferenceManager;
+import android.provider.Settings;
 import android.util.Log;
 
 import net.sourceforge.opencamera.preview.Preview;
@@ -23,6 +26,18 @@ public class PreferenceSubPhoto extends PreferenceSubScreen {
             Log.d(TAG, "onCreate");
         super.onCreate(savedInstanceState);
         addPreferencesFromResource(R.xml.preferences_sub_photo);
+
+        String packageName = getActivity().getPackageName();
+        Intent notificationSettings;
+        if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ) {
+            notificationSettings = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName);
+        }
+        else {
+            notificationSettings = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", packageName, null));
+        }
+        findPreference("preference_image_saving_notifications").setIntent(notificationSettings);
 
         final Bundle bundle = getArguments();
 
