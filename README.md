@@ -8,7 +8,7 @@ After selecting 120, 240, or 480 fps on the main camera, change **Speed** in the
 
 The app finishes saving a captured RAW image when you go to the home screen. On the PJD110, standard photo mode can queue up to 30 DNG + JPEG/PNG pairs. The shutter can pause sooner if memory runs low. This is the queue capacity, not a burst rate.
 
-The preview shows how many save jobs are still pending, including the one in progress. A standard RAW + JPEG/PNG shot queues the two formats separately. To see the same count after leaving the camera, allow notifications via **Settings → Photo settings → Photo saving notifications**. The notification disappears when the queue empties or you return to the camera.
+The preview shows how many save jobs are still pending, including the one in progress. A standard RAW + JPEG/PNG shot queues the two formats separately. While photos are saving, a foreground service helps Android keep the app running after you leave the camera. To see the count in the notification shade, allow notifications via **Settings → Photo settings → Photo saving notifications**. The service stops and its notification disappears when the queue empties.
 
 On the PJD110 main rear camera (`2: Back Camera`), open **Settings → Photo settings → RAW resolution** to choose 50 MP (8192 × 6144) or 12.6 MP (4096 × 3072). The setting appears when the driver exposes both RAW sizes. It does not change JPEG or PNG resolution. Enable RAW separately in the same menu.
 

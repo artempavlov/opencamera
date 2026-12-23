@@ -10,6 +10,7 @@ import android.util.Log;
  */
 public class OpenCameraApplication extends Application {
     private static final String TAG = "OpenCameraApplication";
+    final PhotoSavingService.Controller photoSaving = new PhotoSavingService.Controller(this);
 
     @Override
     public void onCreate() {
@@ -17,6 +18,7 @@ public class OpenCameraApplication extends Application {
             Log.d(TAG, "onCreate");
         super.onCreate();
         checkAppReplacingState();
+        PhotoSavingService.createNotificationChannel(this);
     }
 
     private void checkAppReplacingState() {
